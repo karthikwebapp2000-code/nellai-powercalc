@@ -25,107 +25,54 @@
     </header>
 
     <section class="tab-content active" data-tab="dashboard">
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">INDIA-WIDE ELECTRICITY ESTIMATOR</p>
-          <h1>Understand your power bill.</h1>
-          <p class="subhead">Estimate usage, compare locations, and keep your calculations in one place.</p>
-        </div>
-      </section>
-
+      <section class="hero"><div class="hero-copy"><p class="eyebrow">INDIA-WIDE ELECTRICITY ESTIMATOR</p><h1>Understand your power bill.</h1><p class="subhead">Estimate usage, compare locations, and keep your calculations in one place.</p></div></section>
       <section class="dashboard-grid">
         <div class="left-column">
           <section class="card input-card">
             <div class="card-header"><h2>Bill details</h2><span class="chip accent">kWh</span></div>
-            <div class="form-group">
-              <label for="stateSelect">State or union territory</label>
-              <select id="stateSelect" aria-describedby="tariffNote"></select>
-            </div>
-            <div class="form-group">
-              <label for="category">Connection type</label>
-              <select id="category"><option value="domestic">Domestic</option><option value="commercial">Commercial</option></select>
-            </div>
-            <div class="form-group">
-              <label for="units">Units consumed (kWh)</label>
-              <input id="units" type="number" min="0" step="1" value="250" inputmode="numeric" />
-              <small class="field-note">No app-imposed 10,000-unit ceiling. Enter a non-negative whole number.</small>
-            </div>
-            <div class="form-group" id="customRateGroup">
-              <label for="unitRate">Average energy rate (₹/kWh)</label>
-              <input id="unitRate" type="number" min="0" step="0.01" value="7" inputmode="decimal" />
-              <small class="field-note">For non-Tamil Nadu locations, enter the rate from your local tariff/bill.</small>
-            </div>
-            <div class="form-group">
-              <label for="dutyRate">Additional duty / tax (%)</label>
-              <input id="dutyRate" type="number" min="0" max="100" step="0.1" value="5" inputmode="decimal" />
-            </div>
-            <div class="form-group">
-              <label for="customerName">Name (optional)</label>
-              <input id="customerName" type="text" maxlength="100" placeholder="Your name" autocomplete="name" />
-            </div>
-            <div class="form-group">
-              <label for="billDate">Billing period</label>
-              <input id="billDate" type="month" />
-            </div>
+            <div class="form-group"><label for="stateSelect">State or union territory</label><select id="stateSelect" aria-describedby="tariffNote"></select></div>
+            <div class="form-group"><label for="category">Connection type</label><select id="category"><option value="domestic">Domestic</option><option value="commercial">Commercial</option></select></div>
+            <div class="form-group"><label for="units">Units consumed (kWh)</label><input id="units" type="number" min="0" step="1" value="250" inputmode="numeric" /><small class="field-note">No app-imposed 10,000-unit ceiling. Enter a non-negative whole number.</small></div>
+            <div class="form-group" id="customRateGroup"><label for="unitRate">Average energy rate (₹/kWh)</label><input id="unitRate" type="number" min="0" step="0.01" value="7" inputmode="decimal" /><small class="field-note">For non-Tamil Nadu locations, enter the rate from your local tariff/bill.</small></div>
+            <div class="form-group"><label for="dutyRate">Additional duty / tax (%)</label><input id="dutyRate" type="number" min="0" max="100" step="0.1" value="5" inputmode="decimal" /></div>
+            <div class="form-group"><label for="customerName">Name (optional)</label><input id="customerName" type="text" maxlength="100" placeholder="Your name" autocomplete="name" /></div>
+            <div class="form-group"><label for="billDate">Billing period</label><input id="billDate" type="month" /></div>
             <p class="tariff-note" id="tariffNote">Choose a location and verify the tariff against your electricity provider's latest order.</p>
-            <button class="calculate" id="calculate">Calculate estimate</button>
-            <p class="error" id="error" role="alert" aria-live="polite"></p>
+            <button class="calculate" id="calculate">Calculate estimate</button><p class="error" id="error" role="alert" aria-live="polite"></p>
           </section>
-          <section class="card">
-            <div class="card-header"><h2>AI energy helper</h2><span class="chip">Optional</span></div>
-            <p class="field-note">Get practical suggestions based on your units and estimated bill. Do not enter personal or meter details.</p>
-            <button class="calculate ai-button" id="getAdvice">✨ Get energy-saving advice</button>
-            <p id="aiAdvice" class="ai-advice" aria-live="polite">Advice will appear here.</p>
-          </section>
+          <section class="card"><div class="card-header"><h2>AI energy helper</h2><span class="chip">Optional</span></div><p class="field-note">Get practical suggestions based on your units and estimated bill. Do not enter personal or meter details.</p><button class="calculate ai-button" id="getAdvice">✨ Get energy-saving advice</button><p id="aiAdvice" class="ai-advice" aria-live="polite">Advice will appear here.</p></section>
         </div>
-
         <section class="card breakdown-card" aria-live="polite">
           <div class="card-title-row"><h2>Estimate breakdown</h2><span class="cycle" id="cycleBadge">Estimate</span></div>
-          <div class="table-wrap">
-            <table><thead><tr><th>Item</th><th>Units / rate</th><th>Amount</th></tr></thead><tbody id="breakdown"></tbody></table>
-          </div>
-          <div class="totals">
-            <div><span>Energy charge</span><strong id="energy">₹0.00</strong></div>
-            <div><span>Additional duty / tax (estimate)</span><strong id="duty">₹0.00</strong></div>
-            <div class="grand"><span>Estimated total</span><strong id="total">₹0.00</strong></div>
-          </div>
-          <div class="action-row">
-            <button class="download" id="download">⬇ Download estimate</button>
-            <button class="save-history" id="saveBill">💾 Save calculation</button>
-          </div>
+          <div class="table-wrap"><table><thead><tr><th>Item</th><th>Units / rate</th><th>Amount</th></tr></thead><tbody id="breakdown"></tbody></table></div>
+          <div class="totals"><div><span>Energy charge</span><strong id="energy">₹0.00</strong></div><div><span>Additional duty / tax (estimate)</span><strong id="duty">₹0.00</strong></div><div class="grand"><span>Estimated total</span><strong id="total">₹0.00</strong></div></div>
+          <div class="action-row"><button class="download" id="download">⬇ Download estimate</button><button class="save-history" id="saveBill">💾 Save calculation</button></div>
           <p class="field-note">Estimate only. Actual bills may include fixed charges, subsidies, time-of-day pricing, arrears, FAC, and other state-specific adjustments.</p>
         </section>
       </section>
-      <section class="stats">
-        <div class="stat"><span class="stat-icon">📊</span><div><small>Units</small><strong id="statUnits">250 kWh</strong></div></div>
-        <div class="stat"><span class="stat-icon">₹</span><div><small>Estimated total</small><strong id="statTotal">₹0.00</strong></div></div>
-        <div class="stat"><span class="stat-icon">📍</span><div><small>Location</small><strong id="statLocation">Tamil Nadu</strong></div></div>
-      </section>
+      <section class="stats"><div class="stat"><span class="stat-icon">📊</span><div><small>Units</small><strong id="statUnits">250 kWh</strong></div></div><div class="stat"><span class="stat-icon">₹</span><div><small>Estimated total</small><strong id="statTotal">₹0.00</strong></div></div><div class="stat"><span class="stat-icon">📍</span><div><small>Location</small><strong id="statLocation">Tamil Nadu</strong></div></div></section>
     </section>
 
     <section class="tab-content" data-tab="history">
-      <section class="hero"><div class="hero-copy"><p class="eyebrow">YOUR CALCULATIONS</p><h1>Calculation history</h1><p class="subhead">Signed-in calculations sync to your Supabase account. Otherwise, they stay in this browser.</p></div></section>
+      <section class="hero"><div class="hero-copy"><p class="eyebrow">YOUR CALCULATIONS</p><h1>Calculation history</h1><p class="subhead">Signed-in calculations sync to your Firebase account. Other calculations stay in this browser.</p></div></section>
       <div class="history-container"><div id="historyList" class="history-list"><p class="empty-state">Loading history…</p></div></div>
       <button class="download clear-button" id="clearHistory">Clear local history</button>
     </section>
-    <footer>Independent estimator; not affiliated with any DISCOM. Rates are user-entered or illustrative and must be checked against the current official tariff. App calculations have no monthly usage quota; hosting, AI, and database providers may impose their own limits.</footer>
+    <footer>Independent estimator; not affiliated with any DISCOM. Rates are user-entered or illustrative and must be checked against the current official tariff. App calculations have no monthly usage cap.</footer>
   </main>
 
   <dialog id="authDialog" class="auth-dialog">
     <form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Close">×</button></form>
-    <h2 id="authTitle">Sign in</h2>
-    <p class="field-note">Create an account or sign in to sync your saved estimates.</p>
-    <form id="authForm">
-      <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required maxlength="254" />
-      <label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required minlength="8" />
-      <p class="error" id="authError" role="alert"></p>
-      <button class="calculate" id="authSubmit" type="submit">Sign in</button>
-    </form>
+    <h2 id="authTitle">Sign in</h2><p class="field-note">Create an account or sign in to sync your saved estimates.</p>
+    <form id="authForm"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required maxlength="254" /><label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required minlength="8" /><p class="error" id="authError" role="alert"></p><button class="calculate" id="authSubmit" type="submit">Sign in</button></form>
     <button class="text-button" id="authMode" type="button">Need an account? Sign up</button>
   </dialog>
 
   <script src="config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="firebase-compat.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
