@@ -100,6 +100,7 @@
       <p class="field-note">Share a topic you would like us to cover.</p>
       <form id="suggestionForm">
         <div class="form-group"><label for="name">Name</label><input id="name" name="name" type="text" autocomplete="name" maxlength="100" required /></div>
+        <div class="form-group"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required /></div>
         <div class="form-group"><label for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" autocomplete="tel" maxlength="20" required /></div>
         <div class="form-group"><label for="qualification">Qualification (optional)</label><input id="qualification" name="qualification" type="text" maxlength="100" /></div>
         <div class="form-group"><label for="city">City</label><input id="city" name="city" type="text" autocomplete="address-level2" maxlength="100" required /></div>
@@ -114,15 +115,17 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const nameVal = document.getElementById('name').value.trim();
+      const emailVal = document.getElementById('email').value.trim();
       const mobileVal = document.getElementById('mobile').value.trim();
       const qualificationVal = document.getElementById('qualification').value.trim();
       const cityVal = document.getElementById('city').value.trim();
       const topicVal = document.getElementById('topic').value.trim();
 
-      if (!nameVal || !mobileVal || !cityVal || !topicVal) {
+      if (!nameVal || !emailVal || !mobileVal || !cityVal || !topicVal) {
         status.textContent = 'Please fill all required fields.';
         return;
       }
+      if (!form.reportValidity()) return;
       if (!db) {
         status.textContent = initError ? 'Firebase could not be initialized.' : 'Suggestions are unavailable because Firebase is not configured.';
         return;
@@ -135,6 +138,7 @@
       try {
         await db.collection('videoSuggestions').add({
           name: nameVal,
+          email: emailVal,
           mobile: mobileVal,
           qualification: qualificationVal || '',
           city: cityVal,

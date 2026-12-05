@@ -15,14 +15,18 @@ service cloud.firestore {
     // Firebase App Check is recommended to further reduce automated submissions.
     match /videoSuggestions/{suggestionId} {
       allow create: if request.resource.data.keys().hasOnly([
-          'name', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
+          'name', 'email', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
         ])
         && request.resource.data.keys().hasAll([
-          'name', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
+          'name', 'email', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 100
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 3
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('.*@.*\\..*')
         && request.resource.data.mobile is string
         && request.resource.data.mobile.size() > 0
         && request.resource.data.mobile.size() <= 20
