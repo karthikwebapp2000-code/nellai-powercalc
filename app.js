@@ -1,107 +1,138 @@
-const state = { category: 'domestic', last: null };
 const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = 'nellaiPowerCalcHistory';
-const SETTINGS_KEY = 'nellaiPowerCalcSettings';
-
-// TN tariff reference used by this estimate tool. Verify the latest TNERC/TNPDCL order before billing.
-const TARIFF = {
-  domesticUnder500: [
-    { label: '0–200 (Free Slab)', from: 0, to: 200, rate: 0 },
-    { label: '201–400', from: 200, to: 400, rate: 4.70 },
-    { label: '401–500', from: 400, to: 500, rate: 6.30 }
-  ],
-  domesticOver500: [
-    { label: '0–200', from: 0, to: 200, rate: 4.70 },
-    { label: '201–400', from: 200, to: 400, rate: 4.70 },
-    { label: '401–500', from: 400, to: 500, rate: 6.30 },
-    { label: '501–600', from: 500, to: 600, rate: 8.40 },
-    { label: '601–800', from: 600, to: 800, rate: 9.45 },
-    { label: '801–1000', from: 800, to: 1000, rate: 10.50 },
-    { label: '1001+', from: 1000, to: Infinity, rate: 11.55 }
-  ],
-  commercial: [{ label: 'All units', from: 0, to: Infinity, rate: 8.50 }]
-};
-
-function money(value) { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value); }
-function today() { return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date()); }
-function getHistory() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; } }
-function saveHistory(items) { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); }
-function getSettings() { try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch { return {}; } }
-
+const STATES = [
+  'Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'
+];
+const state = { last: null, user: null, supabase: null, signup: false, history: [] };
+const money = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(n);
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const localHistory = () => { try { const data = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(data) ? data : []; } catch { return []; } };
+const saveLocal = (items) => localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+function initLocations() {
+  $('stateSelect').innerHTML = STATES.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+  $('stateSelect').value = 'Tamil Nadu';
+  $('billDate').value = new Date().toISOString().slice(0, 7);
+  updateRateFields();
+}
+function updateRateFields() {
+  const tn = $('stateSelect').value === 'Tamil Nadu';
+  $('customRateGroup').hidden = tn;
+  $('dutyRate').value = tn && $('category').value === 'domestic' ? '5' : (tn ? '9' : '0');
+  $('tariffNote').textContent = tn
+    ? 'Tamil Nadu uses the app’s simplified illustrative slab model. Tariff orders and subsidies change; verify against your latest bill.'
+    : 'No verified state-specific tariff is bundled. Enter your average energy rate and any applicable duty from your local provider.';
+}
 function calculate() {
-  const units = Math.floor(Number($('units').value));
-  if (!Number.isFinite(units) || units < 0 || units > 10000) {
-    $('error').textContent = 'Enter a valid value from 0 to 10,000 units.'; return;
-  }
+  const raw = Number($('units').value);
+  if (!Number.isSafeInteger(raw) || raw < 0) { $('error').textContent = 'Enter a non-negative whole number of units.'; return false; }
+  const units = raw;
+  const stateName = $('stateSelect').value;
+  const category = $('category').value;
+  const rate = Number($('unitRate').value);
+  const dutyRate = Number($('dutyRate').value);
+  if (stateName !== 'Tamil Nadu' && (!Number.isFinite(rate) || rate < 0)) { $('error').textContent = 'Enter a valid non-negative average rate.'; return false; }
+  if (!Number.isFinite(dutyRate) || dutyRate < 0 || dutyRate > 100) { $('error').textContent = 'Duty / tax must be between 0 and 100%.'; return false; }
   $('error').textContent = '';
   const rows = [];
   let energy = 0;
-  const fixed = state.category === 'commercial' ? 0 : 0;
-  const isDomesticFreeBand = state.category === 'domestic' && units <= 500;
-  const slabs = state.category === 'commercial' ? TARIFF.commercial : (isDomesticFreeBand ? TARIFF.domesticUnder500 : TARIFF.domesticOver500);
-
-  slabs.forEach((slab) => {
-    const used = Math.max(0, Math.min(units, slab.to) - slab.from);
-    if (!used) return;
-    const amount = used * slab.rate;
-    rows.push([slab.label, used, slab.rate === 0 ? 'FREE' : slab.rate, amount]);
-    energy += amount;
-  });
-
-  // Electricity duty is shown separately as an estimate; actual bills can include FAC and other approved charges.
-  const dutyRate = state.category === 'commercial' ? 0.09 : 0.05;
-  const duty = energy * dutyRate;
-  const total = energy + fixed + duty;
-  const savings = state.category === 'domestic' && units <= 500 ? Math.min(units, 200) * 4.70 : 0;
-  state.last = {
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), units, category: state.category,
-    energy, fixed, duty, dutyRate, total, savings, rows,
-    customer: $('customerName').value.trim(), meter: $('meterNumber').value.trim(),
-    period: $('billDate').value.trim() || today(), createdAt: new Date().toISOString()
-  };
+  if (stateName === 'Tamil Nadu') {
+    // Simplified legacy estimator only; this is not an authoritative or complete TANGEDCO/TNPDCL tariff.
+    const slabs = category === 'commercial'
+      ? [{ label: 'Commercial (illustrative flat rate)', from: 0, to: Infinity, rate: 8.5 }]
+      : units <= 500
+        ? [{ label: '0–200 (illustrative free band)', from: 0, to: 200, rate: 0 }, { label: '201–400', from: 200, to: 400, rate: 4.7 }, { label: '401–500', from: 400, to: 500, rate: 6.3 }, { label: '501+', from: 500, to: Infinity, rate: 8.4 }]
+        : [{ label: '0–400', from: 0, to: 400, rate: 4.7 }, { label: '401–500', from: 400, to: 500, rate: 6.3 }, { label: '501–600', from: 500, to: 600, rate: 8.4 }, { label: '601–800', from: 600, to: 800, rate: 9.45 }, { label: '801–1000', from: 800, to: 1000, rate: 10.5 }, { label: '1001+', from: 1000, to: Infinity, rate: 11.55 }];
+    slabs.forEach((slab) => { const used = Math.max(0, Math.min(units, slab.to) - slab.from); if (!used) return; const amount = used * slab.rate; energy += amount; rows.push({ label: slab.label, detail: `${used} kWh × ${slab.rate === 0 ? 'free' : money(slab.rate)}`, amount }); });
+  } else {
+    energy = units * rate;
+    rows.push({ label: 'User-entered average energy rate', detail: `${units} kWh × ${money(rate)}/kWh`, amount: energy });
+  }
+  const duty = energy * dutyRate / 100;
+  const total = energy + duty;
+  if (!Number.isFinite(total)) { $('error').textContent = 'That value is too large to calculate safely.'; return false; }
+  state.last = { id: crypto.randomUUID?.() || String(Date.now()), units, state: stateName, category, rate: stateName === 'Tamil Nadu' ? null : rate, dutyRate, energy, duty, total, rows, customer: $('customerName').value.trim(), period: $('billDate').value, createdAt: new Date().toISOString() };
   renderBill(state.last);
+  return true;
 }
-
 function renderBill(bill) {
-  $('breakdown').innerHTML = bill.rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${typeof r[2] === 'number' ? money(r[2]) : r[2]}</td><td>${money(r[3])}</td></tr>`).join('');
-  $('energy').textContent = money(bill.energy); $('fixed').textContent = money(bill.fixed); $('duty').textContent = money(bill.duty); $('total').textContent = money(bill.total);
-  $('statUnits').textContent = `${bill.units} units`; $('statTotal').textContent = money(bill.total); $('statSavings').textContent = money(bill.savings);
-  $('cycleBadge').textContent = `Bi-monthly • ${bill.createdAt ? new Date(bill.createdAt).toLocaleDateString('en-IN') : today()}`;
+  $('breakdown').innerHTML = bill.rows.map((r) => `<tr><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.detail)}</td><td>${money(r.amount)}</td></tr>`).join('') + `<tr><td>Duty / tax (${bill.dutyRate}%)</td><td>${money(bill.energy)} × ${bill.dutyRate}%</td><td>${money(bill.duty)}</td></tr>`;
+  $('energy').textContent = money(bill.energy); $('duty').textContent = money(bill.duty); $('total').textContent = money(bill.total);
+  $('statUnits').textContent = `${bill.units.toLocaleString('en-IN')} kWh`; $('statTotal').textContent = money(bill.total); $('statLocation').textContent = bill.state;
+  $('cycleBadge').textContent = bill.period || 'Estimate';
 }
-
+async function loadHistory() {
+  if (state.user && state.supabase) {
+    const { data, error } = await state.supabase.from('calculations').select('id, payload, created_at').order('created_at', { ascending: false }).limit(200);
+    if (!error) { state.history = (data || []).map((row) => ({ ...row.payload, id: row.id, createdAt: row.created_at })); renderHistory(); return; }
+    $('historyList').innerHTML = `<p class="empty-state">Cloud history unavailable; showing this browser's saved history. ${escapeHtml(error.message)}</p>`;
+  }
+  state.history = localHistory(); renderHistory();
+}
 function renderHistory() {
-  const list = $('historyList'); const items = getHistory();
-  if (!items.length) { list.innerHTML = '<p class="empty-state">No history yet. Calculate and save your first bill!</p>'; return; }
-  list.innerHTML = items.map((b) => `<article class="history-item"><div><strong>${b.category[0].toUpperCase() + b.category.slice(1)} • ${b.units} units</strong><small>${b.customer || 'Unnamed customer'}${b.meter ? ` • Meter ${b.meter}` : ''} • ${new Date(b.createdAt).toLocaleString('en-IN')}</small></div><strong class="green">${money(b.total)}</strong><button class="history-load" data-id="${b.id}">Load</button></article>`).join('');
-  document.querySelectorAll('.history-load').forEach((button) => button.addEventListener('click', () => {
-    const bill = getHistory().find((item) => item.id === button.dataset.id); if (!bill) return;
-    state.category = bill.category; $('units').value = bill.units; $('customerName').value = bill.customer || ''; $('meterNumber').value = bill.meter || ''; $('billDate').value = bill.period || '';
-    document.querySelectorAll('.segment').forEach((x) => x.classList.toggle('selected', x.dataset.category === state.category)); state.last = bill; renderBill(bill); activateTab('dashboard');
-  }));
+  const list = $('historyList');
+  if (!state.history.length) { list.innerHTML = '<p class="empty-state">No saved calculations yet.</p>'; return; }
+  list.innerHTML = state.history.map((b) => `<article class="history-item"><div><strong>${escapeHtml(b.state || 'Location')} · ${Number(b.units).toLocaleString('en-IN')} kWh</strong><small>${escapeHtml(b.category)} · ${escapeHtml(b.period || '')} · ${money(Number(b.total) || 0)} · ${escapeHtml(new Date(b.createdAt).toLocaleString('en-IN'))}</small></div><button class="history-load" data-id="${escapeHtml(b.id)}">Load</button></article>`).join('');
+  list.querySelectorAll('.history-load').forEach((btn) => btn.addEventListener('click', () => { const b = state.history.find((x) => x.id === btn.dataset.id); if (!b) return; $('stateSelect').value = b.state || 'Tamil Nadu'; $('category').value = b.category || 'domestic'; $('units').value = b.units; $('unitRate').value = b.rate ?? 7; $('dutyRate').value = b.dutyRate ?? 0; $('customerName').value = b.customer || ''; $('billDate').value = b.period || ''; updateRateFields(); if (b.state !== 'Tamil Nadu') $('dutyRate').value = b.dutyRate ?? 0; calculate(); activateTab('dashboard'); }));
 }
-
+async function saveBill() {
+  if (!state.last && !calculate()) return;
+  const bill = state.last;
+  if (state.user && state.supabase) {
+    const { error } = await state.supabase.from('calculations').insert({ payload: bill });
+    if (error) { $('error').textContent = `Could not sync to Supabase: ${error.message}`; return; }
+  } else {
+    const items = localHistory().filter((x) => x.id !== bill.id);
+    items.unshift(bill); saveLocal(items);
+  }
+  await loadHistory(); $('error').textContent = state.user ? 'Saved securely to your account.' : 'Saved in this browser. Sign in to sync across devices.';
+}
 function activateTab(tab) {
   document.querySelectorAll('.tab-content').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
   document.querySelectorAll('.nav-link').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
-  if (tab === 'history') renderHistory();
-  location.hash = tab;
+  if (tab === 'history') loadHistory();
+  history.replaceState(null, '', `#${tab}`);
 }
-
 function downloadEstimate() {
-  if (!state.last) calculate();
+  if (!state.last && !calculate()) return;
   const b = state.last;
-  const lines = ['Nellai PowerCalc - Electricity Bill Estimate', `Generated: ${today()}`, `Category: ${b.category}`, `Units: ${b.units} kWh`, '', ...b.rows.map((r) => `${r[0]} | ${r[1]} units | ${r[2]} | ${money(r[3])}`), '', `Energy charge: ${money(b.energy)}`, `Fixed charge: ${money(b.fixed)}`, `Electricity duty (${b.dutyRate * 100}%): ${money(b.duty)}`, `TOTAL: ${money(b.total)}`, '', 'Estimate only. Verify current charges with the official TNPDCL/TNERC tariff order.'];
-  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `tneb-estimate-${b.units}-${Date.now()}.txt`; a.click(); URL.revokeObjectURL(url);
+  const lines = ['Nellai PowerCalc - Electricity estimate', `Location: ${b.state}`, `Category: ${b.category}`, `Period: ${b.period}`, `Units: ${b.units} kWh`, ...b.rows.map((r) => `${r.label}: ${r.detail} = ${money(r.amount)}`), `Energy: ${money(b.energy)}`, `Duty/tax: ${money(b.duty)}`, `Estimated total: ${money(b.total)}`, 'Estimate only; verify current local tariffs.'];
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'powercalc-estimate.txt'; a.click(); URL.revokeObjectURL(url);
 }
-
-document.querySelectorAll('.segment').forEach((btn) => btn.addEventListener('click', () => { document.querySelectorAll('.segment').forEach((x) => x.classList.remove('selected')); btn.classList.add('selected'); state.category = btn.dataset.category; calculate(); }));
-$('calculate').addEventListener('click', calculate); $('saveBill').addEventListener('click', () => { if (!state.last) calculate(); const items = getHistory().filter((b) => b.id !== state.last.id); saveHistory([state.last, ...items].slice(0, 50)); renderHistory(); alert('Bill saved to history.'); }); $('download').addEventListener('click', downloadEstimate);
-$('clearHistory').addEventListener('click', () => { if (confirm('Delete all saved calculations?')) { saveHistory([]); renderHistory(); } });
-$('exportData').addEventListener('click', () => { const items = getHistory(); const csv = ['Date,Category,Units,Energy,Fixed,Duty,Total', ...items.map((b) => [b.createdAt, b.category, b.units, b.energy, b.fixed, b.duty, b.total].join(','))].join('\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'tneb-calculation-history.csv'; a.click(); URL.revokeObjectURL(url); });
-$('themeToggle').addEventListener('click', () => { document.body.classList.toggle('dark'); const dark = document.body.classList.contains('dark'); $('themeToggle').innerHTML = dark ? '☀ <span>Light mode</span>' : '☾ <span>Dark mode</span>'; localStorage.setItem('tnebDarkMode', dark ? '1' : '0'); });
+async function askAI() {
+  if (!state.last && !calculate()) return;
+  const out = $('aiAdvice'); out.textContent = 'Preparing suggestions…'; $('getAdvice').disabled = true;
+  try {
+    const endpoint = window.POWERCALC_CONFIG?.aiEndpoint;
+    if (!endpoint) throw new Error('AI endpoint is not configured.');
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state: state.last.state, category: state.last.category, units: state.last.units, estimatedTotal: Math.round(state.last.total * 100) / 100 }) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || 'AI service is unavailable.');
+    out.textContent = body.advice || 'No advice was returned.';
+  } catch (error) {
+    const b = state.last;
+    out.textContent = `AI service unavailable (${error.message}). Quick tips: check high-consumption appliances, use efficient lighting, and compare your actual tariff with the estimate. These general tips are not a tariff or engineering assessment.`;
+  } finally { $('getAdvice').disabled = false; }
+}
+function setAuthUI() { $('authButton').textContent = state.user ? 'Sign out' : 'Sign in'; $('authButton').title = state.user?.email || 'Sign in to sync history'; }
+async function initAuth() {
+  const cfg = window.POWERCALC_CONFIG || {};
+  if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase?.createClient) return;
+  state.supabase = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  const { data } = await state.supabase.auth.getSession(); state.user = data.session?.user || null; setAuthUI();
+  state.supabase.auth.onAuthStateChange((_event, session) => { state.user = session?.user || null; setAuthUI(); loadHistory(); });
+}
+$('stateSelect').addEventListener('change', updateRateFields);
+$('category').addEventListener('change', updateRateFields);
+$('calculate').addEventListener('click', calculate);
+$('saveBill').addEventListener('click', saveBill);
+$('download').addEventListener('click', downloadEstimate);
+$('getAdvice').addEventListener('click', askAI);
 document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); activateTab(link.dataset.tab); }));
-const settings = getSettings(); $('customerName').value = settings.customer || ''; $('meterNumber').value = settings.meter || ''; $('billDate').value = settings.period || today(); ['customerName', 'meterNumber', 'billDate'].forEach((id) => $(id).addEventListener('change', () => localStorage.setItem(SETTINGS_KEY, JSON.stringify({ customer: $('customerName').value, meter: $('meterNumber').value, period: $('billDate').value }))));
-$('dateToday').textContent = new Date().getDate(); $('footerDate').textContent = today();
-if (localStorage.getItem('tnebDarkMode') === '1') { document.body.classList.add('dark'); $('themeToggle').innerHTML = '☀ <span>Light mode</span>'; }
-if (location.hash === '#slabs' || location.hash === '#history') activateTab(location.hash.slice(1));
-calculate();
+$('exportData').addEventListener('click', () => { const items = state.history.length ? state.history : localHistory(); const csv = ['Date,State,Category,Units,Energy,Duty,Total', ...items.map((b) => [b.createdAt,b.state,b.category,b.units,b.energy,b.duty,b.total].map((x) => `"${String(x ?? '').replaceAll('"','""')}"`).join(','))].join('\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'powercalc-history.csv'; a.click(); URL.revokeObjectURL(url); });
+$('clearHistory').addEventListener('click', () => { if (!confirm('Clear locally saved calculations on this browser? Cloud-saved calculations are not deleted.')) return; saveLocal([]); if (!state.user) loadHistory(); });
+$('themeToggle').addEventListener('click', () => { document.body.classList.toggle('dark'); localStorage.setItem('tnebDarkMode', document.body.classList.contains('dark') ? '1' : '0'); });
+$('authButton').addEventListener('click', async () => { if (state.user) { await state.supabase.auth.signOut(); return; } if (!state.supabase) { $('authError').textContent = 'Add your Supabase project URL and anon key to config.js first.'; } $('authDialog').showModal(); });
+$('authMode').addEventListener('click', () => { state.signup = !state.signup; $('authTitle').textContent = state.signup ? 'Create account' : 'Sign in'; $('authSubmit').textContent = state.signup ? 'Sign up' : 'Sign in'; $('authMode').textContent = state.signup ? 'Already have an account? Sign in' : 'Need an account? Sign up'; $('authError').textContent = ''; });
+$('authForm').addEventListener('submit', async (event) => { event.preventDefault(); if (!state.supabase) { $('authError').textContent = 'Configure Supabase in config.js before signing in.'; return; } $('authError').textContent = ''; const email = $('authEmail').value.trim(); const password = $('authPassword').value; const result = state.signup ? await state.supabase.auth.signUp({ email, password }) : await state.supabase.auth.signInWithPassword({ email, password }); if (result.error) { $('authError').textContent = result.error.message; return; } if (state.signup && !result.data.session) $('authError').textContent = 'Account created. Check your email to confirm, then sign in.'; else $('authDialog').close(); });
+(async function start() { initLocations(); if (localStorage.getItem('tnebDarkMode') === '1') document.body.classList.add('dark'); calculate(); await initAuth(); await loadHistory(); if (['#dashboard','#history'].includes(location.hash)) activateTab(location.hash.slice(1)); })();
