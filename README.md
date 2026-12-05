@@ -1,6 +1,6 @@
 # Nellai PowerCalc
 
-Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password authentication and Firestore history, and Cloudflare Workers AI advice.
+Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password or Google authentication and Firestore history, and Cloudflare Workers AI advice.
 
 ## Run locally
 
@@ -8,13 +8,13 @@ Serve the repository directory (for example `python3 -m http.server 8080`) and o
 
 ## Firebase setup (optional)
 
-1. Create a Firebase project and register a web app. Copy its public web configuration into `config.js` (`apiKey`, `authDomain`, `projectId`, `appId`, and optional storage/messaging fields). These browser settings are not service-account credentials.
-2. In Firebase Console, enable **Authentication → Email/Password** and create a **Cloud Firestore** database.
+1. Create a Firebase project and register a web app. Copy its complete public web configuration into `config.js` (`apiKey`, `authDomain`, `projectId`, `appId`, and optional storage/messaging fields). These browser settings are not service-account credentials.
+2. In Firebase Console, enable **Authentication → Email/Password** and **Google** sign-in providers, and create a **Cloud Firestore** database.
 3. From the repository directory, install/use the Firebase CLI, select your project (`firebase use --add`), and deploy the rules and index: `firebase deploy --only firestore:rules,firestore:indexes`.
 4. Add your local and production app domains under Firebase Authentication → Settings → Authorized domains.
 5. The app writes estimates to `calculations` documents, each tagged with the authenticated user's UID. `firestore.rules` restricts reads and writes to that user. Never deploy permissive rules or include a Firebase Admin service-account key in browser code.
 
-The current `app.js` calls a small compatibility interface for its Auth/history operations; `firebase-compat.js` implements that interface with Firebase Authentication and Firestore. Supabase is not contacted. The history view loads at most 200 recent records.
+The current `app.js` calls a small compatibility interface for its Auth/history operations; `firebase-compat.js` implements that interface with Firebase Authentication and Firestore. Supabase is not contacted. Google sign-in uses a Firebase popup. The history view loads at most 200 recent records.
 
 ### Moving existing Supabase accounts/data
 
@@ -24,7 +24,7 @@ This application uses Supabase email/password auth and a `calculations` table. F
 
 1. Install Wrangler and authenticate with Cloudflare.
 2. Run `npx wrangler deploy` using `wrangler.toml`. The Cloudflare Worker serves the static app and routes `/api/advice` to Workers AI. Enable Workers AI for the Cloudflare account.
-3. The app sends only estimate inputs to the Worker. Keep provider credentials and secrets on the server side; do not put secrets in `config.js`.
+3. The app sends only estimate inputs to the Worker. Keep AI credentials and secrets on the server side; do not put secrets in `config.js`.
 4. Cloudflare plan quotas and charges may apply. The UI provides fallback tips if AI is unavailable.
 
 ## India-wide tariff approach and limitations
