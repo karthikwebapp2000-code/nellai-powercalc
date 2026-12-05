@@ -1,8 +1,14 @@
-// Public browser configuration. Supabase anon/publishable keys are intended for client use;
-// protect every table with the RLS policies in supabase/schema.sql. Never put a service-role key here.
+// Firebase web configuration is public by design. Configure Firebase Authentication and
+// Firestore security rules; never place an Admin SDK service-account key in this file.
 window.POWERCALC_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
-  // Same-origin Worker endpoint. Deploy worker.js with Workers AI to enable generated advice.
+  firebase: {
+    apiKey: '',
+    authDomain: '',
+    projectId: '',
+    storageBucket: '',
+    messagingSenderId: '',
+    appId: ''
+  },
+  // Cloudflare Worker endpoint (Workers AI); keep AI credentials server-side.
   aiEndpoint: '/api/advice'
 };
