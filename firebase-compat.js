@@ -75,11 +75,27 @@
           then(resolve, reject) {
             const result = (async () => {
               if (!db || !auth?.currentUser) return { data: null, error: initError ? { message: initError.message } : null };
+              const uid = auth.currentUser.uid;
               try {
-                const request = db.collection('calculations').where('user_id', '==', auth.currentUser.uid).orderBy('created_at', sortDirection).limit(requestedLimit);
+                const request = db.collection('calculations').where('user_id', '==', uid).orderBy('created_at', sortDirection).limit(requestedLimit);
                 const snapshot = await request.get();
                 return { data: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })), error: null };
-              } catch (error) { return { data: null, error: { message: error.message } }; }
+              } catch (indexedQueryError) {
+                // The compound index may not have been deployed yet. Query only this user's
+                // records using Firestore's automatic single-field index, then sort locally.
+                try {
+                  const snapshot = await db.collection('calculations').where('user_id', '==', uid).get();
+                  const records = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+                  records.sort((a, b) => {
+                    const left = String(a.created_at || '');
+                    const right = String(b.created_at || '');
+                    return sortDirection === 'asc' ? left.localeCompare(right) : right.localeCompare(left);
+                  });
+                  return { data: records.slice(0, requestedLimit), error: null };
+                } catch (fallbackError) {
+                  return { data: null, error: { message: fallbackError.message || indexedQueryError.message } };
+                }
+              }
             })();
             return result.then(resolve, reject);
           }
@@ -158,7 +174,7 @@
   }
 
   // app.js currently consumes the Supabase client shape. The client returned here is
-  // implemented exclusively with Firebase Auth and Firestore.
+  // implemented exclusively with Firebase Auth and Cloud Firestore.
   window.supabase = { createClient };
   window.POWERCALC_CONFIG.supabaseUrl = 'firebase-compat';
   window.POWERCALC_CONFIG.supabaseAnonKey = 'firebase-compat';
