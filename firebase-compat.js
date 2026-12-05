@@ -76,7 +76,7 @@
             const result = (async () => {
               if (!db || !auth?.currentUser) return { data: null, error: initError ? { message: initError.message } : null };
               try {
-                let request = db.collection('calculations').where('user_id', '==', auth.currentUser.uid).orderBy('created_at', sortDirection).limit(requestedLimit);
+                const request = db.collection('calculations').where('user_id', '==', auth.currentUser.uid).orderBy('created_at', sortDirection).limit(requestedLimit);
                 const snapshot = await request.get();
                 return { data: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })), error: null };
               } catch (error) { return { data: null, error: { message: error.message } }; }
@@ -89,9 +89,79 @@
     };
   }
 
+  function addVideoSuggestionForm() {
+    const column = document.querySelector('.left-column');
+    if (!column || document.getElementById('suggestionForm')) return;
+
+    const card = document.createElement('section');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-header"><h2>Suggest a video</h2><span class="chip">Community</span></div>
+      <p class="field-note">Share a topic you would like us to cover.</p>
+      <form id="suggestionForm">
+        <div class="form-group"><label for="name">Name</label><input id="name" name="name" type="text" autocomplete="name" maxlength="100" required /></div>
+        <div class="form-group"><label for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" autocomplete="tel" maxlength="20" required /></div>
+        <div class="form-group"><label for="qualification">Qualification (optional)</label><input id="qualification" name="qualification" type="text" maxlength="100" /></div>
+        <div class="form-group"><label for="city">City</label><input id="city" name="city" type="text" autocomplete="address-level2" maxlength="100" required /></div>
+        <div class="form-group"><label for="topic">Video topic</label><input id="topic" name="topic" type="text" maxlength="300" required /></div>
+        <button class="calculate" type="submit">Send suggestion</button>
+        <p id="suggestionStatus" class="error" role="status" aria-live="polite"></p>
+      </form>`;
+    column.append(card);
+
+    const form = document.getElementById('suggestionForm');
+    const status = document.getElementById('suggestionStatus');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const nameVal = document.getElementById('name').value.trim();
+      const mobileVal = document.getElementById('mobile').value.trim();
+      const qualificationVal = document.getElementById('qualification').value.trim();
+      const cityVal = document.getElementById('city').value.trim();
+      const topicVal = document.getElementById('topic').value.trim();
+
+      if (!nameVal || !mobileVal || !cityVal || !topicVal) {
+        status.textContent = 'Please fill all required fields.';
+        return;
+      }
+      if (!db) {
+        status.textContent = initError ? 'Firebase could not be initialized.' : 'Suggestions are unavailable because Firebase is not configured.';
+        return;
+      }
+
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      status.className = 'field-note';
+      status.textContent = 'Sending your suggestion…';
+      try {
+        await db.collection('videoSuggestions').add({
+          name: nameVal,
+          mobile: mobileVal,
+          qualification: qualificationVal || '',
+          city: cityVal,
+          topic: topicVal,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        form.reset();
+        status.textContent = 'Thanks! Your video suggestion was sent.';
+      } catch (error) {
+        console.error('Could not save video suggestion:', error);
+        status.className = 'error';
+        status.textContent = 'Could not send your suggestion. Please try again later.';
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
   // app.js currently consumes the Supabase client shape. The client returned here is
   // implemented exclusively with Firebase Auth and Firestore.
   window.supabase = { createClient };
   window.POWERCALC_CONFIG.supabaseUrl = 'firebase-compat';
   window.POWERCALC_CONFIG.supabaseAnonKey = 'firebase-compat';
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', addVideoSuggestionForm, { once: true });
+  } else {
+    addVideoSuggestionForm();
+  }
 })();

@@ -10,5 +10,32 @@ service cloud.firestore {
         && resource.data.user_id == request.auth.uid;
       allow update: if false;
     }
+
+    // Suggestions are public to submit, but never publicly readable or editable.
+    // Firebase App Check is recommended to further reduce automated submissions.
+    match /videoSuggestions/{suggestionId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          'name', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'name', 'mobile', 'qualification', 'city', 'topic', 'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.size() > 0
+        && request.resource.data.mobile.size() <= 20
+        && request.resource.data.qualification is string
+        && request.resource.data.qualification.size() <= 100
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 0
+        && request.resource.data.city.size() <= 100
+        && request.resource.data.topic is string
+        && request.resource.data.topic.size() > 0
+        && request.resource.data.topic.size() <= 300
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
   }
 }
