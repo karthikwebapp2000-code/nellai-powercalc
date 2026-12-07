@@ -54,7 +54,7 @@
     </section>
 
     <section class="tab-content" data-tab="history">
-      <section class="hero"><div class="hero-copy"><p class="eyebrow">YOUR CALCULATIONS</p><h1>Calculation history</h1><p class="subhead">Your history and collections are stored in this browser. Signed-in data is separated by account but does not sync across devices.</p></div></section>
+      <section class="hero"><div class="hero-copy"><p class="eyebrow">YOUR CALCULATIONS</p><h1>Calculation history</h1><p class="subhead">Your saved calculations and collections sync to your private Firebase account when you are signed in. Guest calculations remain on this device until you sign in.</p></div></section>
       <div class="history-container"><div id="historyList" class="history-list"><p class="empty-state">Loading history…</p></div></div>
       <button class="download clear-button" id="clearHistory">Clear local history</button>
     </section>
@@ -63,7 +63,7 @@
 
   <dialog id="authDialog" class="auth-dialog">
     <form method="dialog" class="dialog-close"><button class="icon-button" aria-label="Close">×</button></form>
-    <h2 id="authTitle">Sign in</h2><p class="field-note">Create an account or sign in. Saved data stays on this device.</p>
+    <h2 id="authTitle">Sign in</h2><p class="field-note">Create an account or sign in to save your calculation history and collections privately in Firebase Cloud Firestore.</p>
     <form id="authForm"><label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required maxlength="254" /><label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" required minlength="8" /><p class="error" id="authError" role="alert"></p><button class="calculate" id="authSubmit" type="submit">Sign in</button></form>
     <button class="text-button" id="authMode" type="button">Need an account? Sign up</button>
   </dialog>
