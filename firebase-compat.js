@@ -67,6 +67,8 @@
   let currentUser = null;
   let authError = null;
   let firebaseApp = null;
+  let firestoreSdk = null;
+  let firestoreDb = null;
   let authModulePromise = Promise.resolve(null);
   const authListeners = new Set();
   let initialAuthReady;
@@ -74,14 +76,18 @@
   if (configured) {
     authModulePromise = Promise.all([
       import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
-      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')
-    ]).then(([appSdk, authSdk]) => {
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')
+    ]).then(([appSdk, authSdk, dbSdk]) => {
       firebaseApp = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(config);
       auth = authSdk.getAuth(firebaseApp);
+      firestoreSdk = dbSdk;
+      firestoreDb = dbSdk.getFirestore(firebaseApp);
       initialAuthReady = new Promise((resolve) => {
         let first = true;
-        authSdk.onAuthStateChanged(auth, (user) => {
+        authSdk.onAuthStateChanged(auth, async (user) => {
           currentUser = user;
+          if (user) { try { await migrateGuestData(user.uid); } catch (error) { console.error('Guest data cloud migration failed; local data was preserved:', error); } }
           for (const listener of authListeners) listener(user);
           if (first) { first = false; resolve(user); }
         }, (error) => {
@@ -209,11 +215,83 @@
     listHistory() { return historyServiceFor().list(); }
   };
 
+  async function cloudList(type, uid = activeUid()) {
+    if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
+    const ref = firestoreSdk.collection(firestoreDb, 'users', uid, type);
+    const snapshot = await firestoreSdk.getDocs(firestoreSdk.query(ref, firestoreSdk.orderBy('updatedAt', 'desc')));
+    return snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+  }
+  async function cloudWrite(type, id, value, uid = activeUid()) {
+    if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
+    await firestoreSdk.setDoc(firestoreSdk.doc(firestoreDb, 'users', uid, type, String(id)), {
+      ...clone(value), id: String(id), updatedAt: new Date().toISOString()
+    }, { merge: true });
+  }
+  async function migrateGuestData(uid) {
+    if (!uid || !firestoreSdk || !firestoreDb) return;
+    // Keep the original guest data in localStorage. Only report migration success
+    // after every document has been written and read back from Firestore.
+    const history = readArray(GUEST_HISTORY);
+    const collections = readArray(GUEST_COLLECTIONS);
+    for (const item of history) await cloudWrite('calculations', item.id || randomId(), item, uid);
+    for (const item of collections) await cloudWrite('collections', item.id || randomId(), item, uid);
+    for (const item of history) {
+      const snap = await firestoreSdk.getDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'calculations', String(item.id)));
+      if (!snap.exists()) throw new Error('Guest calculation migration could not be verified.');
+    }
+    for (const item of collections) {
+      const snap = await firestoreSdk.getDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'collections', String(item.id)));
+      if (!snap.exists()) throw new Error('Guest collection migration could not be verified.');
+    }
+  }
+  const cloudHistoryService = {
+    async list() { return cloudList('calculations'); },
+    async create(record) {
+      if (!record || typeof record !== 'object') throw new Error('Calculation data is missing.');
+      const id = String(record.id || randomId());
+      await cloudWrite('calculations', id, { ...record, id, createdAt: record.createdAt || new Date().toISOString() });
+      return { ...record, id };
+    },
+    async delete(id) {
+      const uid = activeUid();
+      if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
+      await firestoreSdk.deleteDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'calculations', String(id)));
+    }
+  };
+  const cloudCollectionService = {
+    async list() { return cloudList('collections'); },
+    async create(value) {
+      const name = String(value?.name || '').trim();
+      if (!name) throw new Error('Enter a collection name.');
+      const id = String(value.id || randomId());
+      const item = { id, name: name.slice(0, 100), recordIds: [...new Set((value.recordIds || []).map(String))], createdAt: new Date().toISOString() };
+      await cloudWrite('collections', id, item);
+      return item;
+    },
+    async update(id, changes) {
+      const patch = {};
+      if (typeof changes.name === 'string') {
+        const name = changes.name.trim();
+        if (!name) throw new Error('Enter a collection name.');
+        patch.name = name.slice(0, 100);
+      }
+      if (Array.isArray(changes.recordIds)) patch.recordIds = [...new Set(changes.recordIds.map(String))];
+      await cloudWrite('collections', id, patch);
+      return { id, ...patch };
+    },
+    async delete(id) {
+      const uid = activeUid();
+      if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
+      await firestoreSdk.deleteDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'collections', String(id)));
+    },
+    async listHistory() { return cloudHistoryService.list(); }
+  };
   const api = {
     app: null,
     get auth() { return { get currentUser() { return currentUser; } }; },
     authService, historyService: localHistoryService, collectionService: localCollectionService,
-    getStorageKey: keyFor
+    getStorageKey: keyFor,
+    firestore: { history: cloudHistoryService, collections: cloudCollectionService, migrateGuestData }
   };
   window.powercalcServices = api;
 
@@ -253,11 +331,11 @@
         let limit = 200;
         const query = {
           select() { return query; }, order() { return query; }, limit(value) { limit = Math.max(1, Math.min(Number(value) || 200, 2000)); return query; },
-          async insert(record) { try { localHistoryService.create(record.payload); return { error: null }; } catch (error) { return { error: { message: error.message } }; } },
+          async insert(record) { try { if (currentUser) await cloudHistoryService.create(record.payload); else localHistoryService.create(record.payload); return { error: null }; } catch (error) { return { error: { message: error.message } }; } },
           then(resolve, reject) {
             try {
-              const data = localHistoryService.list().slice(0, limit).map((payload) => ({ id: payload.id, payload, created_at: payload.createdAt }));
-              return Promise.resolve({ data, error: null }).then(resolve, reject);
+              const load = currentUser ? cloudHistoryService.list() : Promise.resolve(localHistoryService.list());
+              return load.then((items) => ({ data: items.slice(0, limit).map((payload) => ({ id: payload.id, payload, created_at: payload.createdAt })), error: null })).then(resolve, reject);
             } catch (error) { return Promise.resolve({ data: null, error: { message: error.message } }).then(resolve, reject); }
           }
         };
@@ -301,10 +379,10 @@
       const uid = activeUid();
       updateRecordOptions();
       try {
-        const items = collectionServiceFor(uid).list();
-        status.textContent = uid ? 'Saved on this device in your account-specific browser storage; it does not sync across devices.' : 'Saved on this device in guest browser storage.';
+        const items = uid ? await cloudCollectionService.list() : collectionServiceFor(null).list();
+        status.textContent = uid ? 'Synced with your private Firebase Cloud Firestore account.' : 'Saved on this device in guest browser storage. Sign in to sync.';
         if (!items.length) { collectionList.innerHTML = '<p class="empty-state">No saved collections yet.</p>'; return; }
-        const bills = historyServiceFor(uid).list();
+        const bills = uid ? await cloudHistoryService.list() : historyServiceFor(null).list();
         collectionList.innerHTML = items.map((item) => `
           <article class="history-item collection-item" data-collection="${escape(item.id)}">
             <div class="collection-main"><strong>${escape(item.name)}</strong><small>${(item.recordIds || []).length} calculation(s)</small>
@@ -317,21 +395,21 @@
               <button class="history-load collection-update" data-id="${escape(item.id)}" type="button">Update calculations</button>
               <button class="history-load collection-delete" data-id="${escape(item.id)}" type="button">Delete</button></div>
           </article>`).join('');
-        collectionList.querySelectorAll('.collection-rename').forEach((button) => button.addEventListener('click', () => {
+        collectionList.querySelectorAll('.collection-rename').forEach((button) => button.addEventListener('click', async () => {
           const item = items.find((entry) => entry.id === button.dataset.id);
           const name = prompt('Collection name', item?.name || '');
           if (!name || !name.trim()) return;
-          try { collectionServiceFor(uid).update(item.id, { name }); refresh(); }
+          try { if (uid) await cloudCollectionService.update(item.id, { name }); else collectionServiceFor(null).update(item.id, { name }); await refresh(); }
           catch (error) { status.textContent = `Could not rename collection: ${error.message}`; }
         }));
-        collectionList.querySelectorAll('.collection-update').forEach((button) => button.addEventListener('click', () => {
+        collectionList.querySelectorAll('.collection-update').forEach((button) => button.addEventListener('click', async () => {
           const select = collectionList.querySelector(`.collection-members[data-id="${CSS.escape(button.dataset.id)}"]`);
-          try { collectionServiceFor(uid).update(button.dataset.id, { recordIds: [...select.selectedOptions].map((option) => option.value) }); refresh(); }
+          try { const changes = { recordIds: [...select.selectedOptions].map((option) => option.value) }; if (uid) await cloudCollectionService.update(button.dataset.id, changes); else collectionServiceFor(null).update(button.dataset.id, changes); await refresh(); }
           catch (error) { status.textContent = `Could not update calculations: ${error.message}`; }
         }));
-        collectionList.querySelectorAll('.collection-delete').forEach((button) => button.addEventListener('click', () => {
+        collectionList.querySelectorAll('.collection-delete').forEach((button) => button.addEventListener('click', async () => {
           if (!confirm('Delete this saved collection? Its calculations will remain in history.')) return;
-          try { collectionServiceFor(uid).delete(button.dataset.id); refresh(); }
+          try { if (uid) await cloudCollectionService.delete(button.dataset.id); else collectionServiceFor(null).delete(button.dataset.id); await refresh(); }
           catch (error) { status.textContent = `Could not delete collection: ${error.message}`; }
         }));
       } catch (error) {
@@ -339,20 +417,21 @@
         collectionList.innerHTML = '<p class="empty-state">Collections could not be loaded.</p>';
       }
     }
-    form.addEventListener('submit', (event) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
       status.textContent = 'Saving collection…';
       try {
         const uid = activeUid();
-        collectionServiceFor(uid).create({
+        const value = {
           name: root.querySelector('#collectionName').value,
           recordIds: [...recordsSelect.selectedOptions].map((option) => option.value)
-        });
+        };
+        if (uid) await cloudCollectionService.create(value); else collectionServiceFor(null).create(value);
         form.reset();
-        status.textContent = 'Collection saved on this device.';
-        refresh();
+        status.textContent = uid ? 'Collection saved to Firebase Cloud Firestore.' : 'Collection saved on this device.';
+        await refresh();
       } catch (error) { status.textContent = `Could not save collection: ${error.message}`; }
       finally { button.disabled = false; }
     });
