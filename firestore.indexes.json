@@ -1,6 +1,16 @@
 {
   "indexes": [
     {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "createdAt", "order": "DESCENDING" }]
+    },
+    {
+      "collectionGroup": "collections",
+      "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "updatedAt", "order": "DESCENDING" }]
+    },
+    {
       "collectionGroup": "calculations",
       "queryScope": "COLLECTION",
       "fields": [

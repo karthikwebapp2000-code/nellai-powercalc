@@ -1,8 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Per-user calculation history. Do not grant access to sibling users or other paths.
+    match /users/{uid}/history/{recordId} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['payload', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['payload', 'createdAt', 'updatedAt'])
+        && request.resource.data.payload is map
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string;
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payload', 'updatedAt'])
+        && request.resource.data.payload is map
+        && request.resource.data.updatedAt is string;
+      allow delete: if owns(uid);
+    }
+
+    // Collections contain IDs of calculation documents; deleting a collection never
+    // cascades into history. Keep fields bounded and restrict writes to expected fields.
+    match /users/{uid}/collections/{collectionId} {
+      allow read: if owns(uid);
+      allow create: if owns(uid)
+        && request.resource.data.keys().hasOnly(['name', 'recordIds', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['name', 'recordIds', 'createdAt', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.recordIds is list
+        && request.resource.data.recordIds.size() <= 200
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string;
+      allow update: if owns(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'recordIds', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.recordIds is list
+        && request.resource.data.recordIds.size() <= 200
+        && request.resource.data.updatedAt is string;
+      allow delete: if owns(uid);
+    }
+
+    // Read-only compatibility for each user's existing top-level calculations so the
+    // client can copy them to users/{uid}/history. Existing legacy writes retain their
+    // former owner checks; updates remain denied.
     match /calculations/{calculationId} {
-      // Each signed-in user may access only their own calculation documents.
       allow create: if request.auth != null
         && request.resource.data.user_id == request.auth.uid
         && request.resource.data.payload is map;
@@ -11,8 +58,7 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Suggestions are public to submit, but never publicly readable or editable.
-    // Firebase App Check is recommended to further reduce automated submissions.
+    // Preserve the existing constrained suggestion form; submissions are not readable.
     match /videoSuggestions/{suggestionId} {
       allow create: if request.resource.data.keys().hasOnly([
           'name', 'email', 'mobile', 'qualification', 'city', 'topic', 'createdAt'

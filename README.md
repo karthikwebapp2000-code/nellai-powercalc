@@ -1,31 +1,24 @@
 # Nellai PowerCalc
 
-Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password authentication and Firestore history, and Cloudflare Workers AI advice.
+Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password authentication and Cloud Firestore, and Cloudflare Workers AI advice.
 
 ## Run locally
 
-Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. The calculator and browser history work without Firebase configuration. Set the Firebase web config in `config.js` to enable accounts and synced history.
+Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. The calculator and guest history work without Firebase. The Firebase web configuration in `config.js` enables authentication and cloud synchronization.
 
-## Firebase setup (optional)
+## Firebase setup
 
-1. Create a Firebase project and register a web app. Copy its public web configuration into `config.js` (`apiKey`, `authDomain`, `projectId`, `appId`, and optional storage/messaging fields). These browser settings are not service-account credentials.
-2. In Firebase Console, enable **Authentication → Email/Password** and create a **Cloud Firestore** database.
-3. From the repository directory, install/use the Firebase CLI, select your project (`firebase use --add`), and deploy the rules and index: `firebase deploy --only firestore:rules,firestore:indexes`.
-4. Add your local and production app domains under Firebase Authentication → Settings → Authorized domains.
-5. The app writes estimates to `calculations` documents, each tagged with the authenticated user's UID. `firestore.rules` restricts reads and writes to that user. Never deploy permissive rules or include a Firebase Admin service-account key in browser code.
+1. In the existing Firebase project, enable **Authentication → Email/Password** and create/enable **Cloud Firestore**.
+2. Verify `config.js` contains the public Web App configuration for that project. Do not place service-account credentials in this repository.
+3. Deploy the repository's rules and indexes from the repository root using the Firebase CLI: `firebase deploy --only firestore:rules,firestore:indexes`.
+4. Add local and production hostnames under **Authentication → Settings → Authorized domains**.
+5. User records are stored at `users/{uid}/history/{recordId}` and `users/{uid}/collections/{collectionId}`. Rules restrict access to the authenticated UID. Existing top-level `calculations` are retained and read for migration; do not delete them until migration is verified.
 
-The current `app.js` calls a small compatibility interface for its Auth/history operations; `firebase-compat.js` implements that interface with Firebase Authentication and Firestore. Supabase is not contacted. The history view loads at most 200 recent records.
+The app uses Firebase modular browser SDK 10.12.2 imported from Google's CDN, while retaining a narrow compatibility adapter for the existing vanilla JavaScript app. Guest calculation history is in `nellaiPowerCalcHistory`; guest collection metadata uses `nellaiPowerCalcCollections`. A guest migration is retried on sign-in and local guest keys are removed only after the user documents are persisted and verified. Existing account records with matching IDs are retained rather than replaced.
 
-### Moving existing Supabase accounts/data
+## Cloudflare deployment
 
-This application uses Supabase email/password auth and a `calculations` table. Firebase does not automatically transfer users or password credentials. If you have existing production Supabase data, export it and migrate it before switching users; map each calculation's owner to the corresponding Firebase Auth UID and preserve document IDs where useful. Do not run third-party migration scripts with service credentials unless you have audited them and understand the account/password-hash compatibility. The linked [Supabase-To-Firebase-Migration guide](https://github.com/charlotteliang/Supabase-To-Firebase-Migration/tree/main/migration_to_firestore) is a reference, not an automatic migration run by this app.
-
-## Cloudflare deployment and AI
-
-1. Install Wrangler and authenticate with Cloudflare.
-2. Run `npx wrangler deploy` using `wrangler.toml`. The Cloudflare Worker serves the static app and routes `/api/advice` to Workers AI. Enable Workers AI for the Cloudflare account.
-3. The app sends only estimate inputs to the Worker. Keep provider credentials and secrets on the server side; do not put secrets in `config.js`.
-4. Cloudflare plan quotas and charges may apply. The UI provides fallback tips if AI is unavailable.
+This repository currently contains a Cloudflare Worker deployment (`wrangler.toml` and `worker.js`), not a checked-in Cloudflare Pages build configuration. To preserve the Worker deployment, use `npx wrangler deploy` after authenticating Wrangler and enabling the Workers AI binding as needed. The site is static and has no build step. If using Cloudflare Pages instead, configure the Pages project to deploy the repository root with no build command; confirm the production project settings and routes in Cloudflare before switching targets. Set Firebase Auth authorized domains for the deployed hostname.
 
 ## India-wide tariff approach and limitations
 
