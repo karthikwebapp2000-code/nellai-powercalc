@@ -90,12 +90,12 @@ async function saveBill() {
   const bill = state.last;
   if (state.user && state.supabase) {
     const { error } = await state.supabase.from('calculations').insert({ payload: bill });
-    if (error) { $('error').textContent = `Could not sync to Supabase: ${error.message}`; return; }
+    if (error) { $('error').textContent = `Could not save to Firebase Cloud Firestore: ${error.message}`; return; }
   } else {
     const items = localHistory().filter((x) => x.id !== bill.id);
     items.unshift(bill); saveLocal(items);
   }
-  await loadHistory(); $('error').textContent = state.user ? 'Saved securely to your account.' : 'Saved in this browser. Sign in to sync across devices.';
+  await loadHistory(); $('error').textContent = state.user ? 'Saved to your Firebase account.' : 'Saved in this browser. Sign in to sync across devices.';
 }
 function activateTab(tab) {
   document.querySelectorAll('.tab-content').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
@@ -143,7 +143,7 @@ document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('
 $('exportData').addEventListener('click', () => { const items = localHistory(); const csv = ['Date,State,Category,Units,Energy,Duty,Total', ...items.map((b) => [b.createdAt,b.state,b.category,b.units,b.energy,b.duty,b.total].map((x) => `"${String(x ?? '').replaceAll('"','""')}"`).join(','))].join('\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'powercalc-history.csv'; a.click(); URL.revokeObjectURL(url); });
 $('clearHistory').addEventListener('click', () => { if (!confirm('Clear locally saved calculations on this browser? Cloud-saved calculations are not deleted.')) return; saveLocal([]); loadHistory(); });
 $('themeToggle').addEventListener('click', () => { document.body.classList.toggle('dark'); localStorage.setItem('tnebDarkMode', document.body.classList.contains('dark') ? '1' : '0'); });
-$('authButton').addEventListener('click', async () => { if (state.user) { await state.supabase.auth.signOut(); return; } if (!state.supabase) { $('authError').textContent = 'Add your Supabase project URL and anon key to config.js first.'; } $('authDialog').showModal(); });
+$('authButton').addEventListener('click', async () => { if (state.user) { await state.supabase.auth.signOut(); return; } if (!state.supabase) { $('authError').textContent = 'Firebase Authentication is not ready. Check your Firebase project configuration and network connection.'; } $('authDialog').showModal(); });
 $('authMode').addEventListener('click', () => { state.signup = !state.signup; $('authTitle').textContent = state.signup ? 'Create account' : 'Sign in'; $('authSubmit').textContent = state.signup ? 'Sign up' : 'Sign in'; $('authMode').textContent = state.signup ? 'Already have an account? Sign in' : 'Need an account? Sign up'; $('authError').textContent = ''; });
-$('authForm').addEventListener('submit', async (event) => { event.preventDefault(); if (!state.supabase) { $('authError').textContent = 'Configure Supabase in config.js before signing in.'; return; } $('authError').textContent = ''; const email = $('authEmail').value.trim(); const password = $('authPassword').value; const result = state.signup ? await state.supabase.auth.signUp({ email, password }) : await state.supabase.auth.signInWithPassword({ email, password }); if (result.error) { $('authError').textContent = result.error.message; return; } if (state.signup && !result.data.session) $('authError').textContent = 'Account created. Check your email to confirm, then sign in.'; else $('authDialog').close(); });
+$('authForm').addEventListener('submit', async (event) => { event.preventDefault(); if (!state.supabase) { $('authError').textContent = 'Firebase Authentication is not ready. Check your Firebase project configuration and network connection.'; return; } $('authError').textContent = ''; const email = $('authEmail').value.trim(); const password = $('authPassword').value; const result = state.signup ? await state.supabase.auth.signUp({ email, password }) : await state.supabase.auth.signInWithPassword({ email, password }); if (result.error) { $('authError').textContent = result.error.message; return; } if (state.signup && !result.data.session) $('authError').textContent = 'Account created. Check your email to confirm, then sign in.'; else $('authDialog').close(); });
 (async function start() { initLocations(); if (localStorage.getItem('tnebDarkMode') === '1') document.body.classList.add('dark'); calculate(); await initAuth(); await loadHistory(); if (['#dashboard','#history'].includes(location.hash)) activateTab(location.hash.slice(1)); })();
