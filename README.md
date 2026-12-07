@@ -1,31 +1,29 @@
 # Nellai PowerCalc
 
-Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password or Google authentication and Firestore history, and Cloudflare Workers AI advice.
+Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase Email/Password Authentication, and Cloudflare Workers AI advice.
 
 ## Run locally
 
-Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. The calculator and browser history work without Firebase configuration. Set the Firebase web config in `config.js` to enable accounts and synced history.
+Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. Calculator and local history/collections work in the browser. `config.js` contains the public Firebase web-app configuration used only for Email/Password authentication.
 
-## Firebase setup (optional)
+## Authentication and saved data
 
-1. Create a Firebase project and register a web app. Copy its complete public web configuration into `config.js` (`apiKey`, `authDomain`, `projectId`, `appId`, and optional storage/messaging fields). These browser settings are not service-account credentials.
-2. In Firebase Console, enable **Authentication → Email/Password** and **Google** sign-in providers, and create a **Cloud Firestore** database.
-3. From the repository directory, install/use the Firebase CLI, select your project (`firebase use --add`), and deploy the rules and index: `firebase deploy --only firestore:rules,firestore:indexes`.
-4. Add your local and production app domains under Firebase Authentication → Settings → Authorized domains.
-5. The app writes estimates to `calculations` documents, each tagged with the authenticated user's UID. `firestore.rules` restricts reads and writes to that user. Never deploy permissive rules or include a Firebase Admin service-account key in browser code.
+Firebase is used only for Email/Password Authentication. The app does not initialize or call Cloud Firestore. History and saved collections are stored in browser `localStorage` and are device/browser-specific; they do not sync across devices and can be lost when browser data is cleared.
 
-The current `app.js` calls a small compatibility interface for its Auth/history operations; `firebase-compat.js` implements that interface with Firebase Authentication and Firestore. Supabase is not contacted. Google sign-in uses a Firebase popup. The history view loads at most 200 recent records.
+Storage keys:
 
-### Moving existing Supabase accounts/data
+- Guest history: `eb_guest_history`
+- Guest collections: `eb_guest_collections`
+- Signed-in history: `eb_user_{uid}_history`
+- Signed-in collections: `eb_user_{uid}_collections`
 
-This application uses Supabase email/password auth and a `calculations` table. Firebase does not automatically transfer users or password credentials. If you have existing production Supabase data, export it and migrate it before switching users; map each calculation's owner to the corresponding Firebase Auth UID and preserve document IDs where useful. Do not run third-party migration scripts with service credentials unless you have audited them and understand the account/password-hash compatibility. The linked [Supabase-To-Firebase-Migration guide](https://github.com/charlotteliang/Supabase-To-Firebase-Migration/tree/main/migration_to_firestore) is a reference, not an automatic migration run by this app.
+Each Firebase UID gets separate local keys. Signing out displays guest data; signing into another account selects that account's namespace. No private collection/history data is sent to Firebase. Older guest history and collection keys are imported locally into guest storage.
 
-## Cloudflare deployment and AI
+Firebase web configuration is public by design. Never place service-account credentials or Firebase Admin keys in frontend files.
 
-1. Install Wrangler and authenticate with Cloudflare.
-2. Run `npx wrangler deploy` using `wrangler.toml`. The Cloudflare Worker serves the static app and routes `/api/advice` to Workers AI. Enable Workers AI for the Cloudflare account.
-3. The app sends only estimate inputs to the Worker. Keep AI credentials and secrets on the server side; do not put secrets in `config.js`.
-4. Cloudflare plan quotas and charges may apply. The UI provides fallback tips if AI is unavailable.
+## Cloudflare deployment
+
+This repository includes a Cloudflare Worker deployment (`wrangler.toml` and `worker.js`), not a checked-in Cloudflare Pages build configuration. The site has no build step. Deploy the existing Worker with `npx wrangler deploy` after authenticating Wrangler and configuring Workers AI if needed. If deploying through Cloudflare Pages, configure the project to publish the repository root with no build command and verify the Pages project settings separately.
 
 ## India-wide tariff approach and limitations
 
