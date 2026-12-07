@@ -372,13 +372,14 @@
     const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     const history = () => localHistoryService.list();
 
-    function updateRecordOptions() {
-      recordsSelect.innerHTML = history().map((bill) => `<option value="${escape(bill.id)}">${escape(bill.state || 'Calculation')} · ${Number(bill.units || 0)} kWh · ${escape(bill.period || '')}</option>`).join('');
+    async function updateRecordOptions(uid) {
+      const bills = uid ? await cloudHistoryService.list() : history();
+      recordsSelect.innerHTML = bills.map((bill) => `<option value="${escape(bill.id)}">${escape(bill.state || 'Calculation')} · ${Number(bill.units || 0)} kWh · ${escape(bill.period || '')}</option>`).join('');
     }
     async function refresh() {
       const uid = activeUid();
-      updateRecordOptions();
       try {
+        await updateRecordOptions(uid);
         const items = uid ? await cloudCollectionService.list() : collectionServiceFor(null).list();
         status.textContent = uid ? 'Synced with your private Firebase Cloud Firestore account.' : 'Saved on this device in guest browser storage. Sign in to sync.';
         if (!items.length) { collectionList.innerHTML = '<p class="empty-state">No saved collections yet.</p>'; return; }
