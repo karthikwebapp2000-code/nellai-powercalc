@@ -9,7 +9,8 @@ const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp
 const historyStorageKey = () => {
   const services = window.powercalcServices;
   const uid = services?.auth?.currentUser?.uid || null;
-  return services?.getStorageKey ? services.getStorageKey(uid, 'history') : HISTORY_KEY;
+  if (services?.getStorageKey) return services.getStorageKey(uid, 'history');
+  return uid ? `${HISTORY_KEY}_${String(uid).replace(/[^A-Za-z0-9_-]/g, '_')}` : HISTORY_KEY;
 };
 const localHistory = () => {
   try {
