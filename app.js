@@ -6,8 +6,19 @@ const STATES = [
 const state = { last: null, user: null, supabase: null, signup: false, history: [] };
 const money = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(n);
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const localHistory = () => { try { const data = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(data) ? data : []; } catch { return []; } };
-const saveLocal = (items) => localStorage.setItem(HISTORY_KEY, JSON.stringify(items));
+const historyStorageKey = () => {
+  const services = window.powercalcServices;
+  const uid = services?.auth?.currentUser?.uid || null;
+  if (services?.getStorageKey) return services.getStorageKey(uid, 'history');
+  return uid ? `${HISTORY_KEY}_${String(uid).replace(/[^A-Za-z0-9_-]/g, '_')}` : HISTORY_KEY;
+};
+const localHistory = () => {
+  try {
+    const data = JSON.parse(localStorage.getItem(historyStorageKey()) || '[]');
+    return Array.isArray(data) ? data : [];
+  } catch { return []; }
+};
+const saveLocal = (items) => localStorage.setItem(historyStorageKey(), JSON.stringify(items));
 function initLocations() {
   $('stateSelect').innerHTML = STATES.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
   $('stateSelect').value = 'Tamil Nadu';
@@ -129,8 +140,8 @@ $('saveBill').addEventListener('click', saveBill);
 $('download').addEventListener('click', downloadEstimate);
 $('getAdvice').addEventListener('click', askAI);
 document.querySelectorAll('.nav-link').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); activateTab(link.dataset.tab); }));
-$('exportData').addEventListener('click', () => { const items = state.history.length ? state.history : localHistory(); const csv = ['Date,State,Category,Units,Energy,Duty,Total', ...items.map((b) => [b.createdAt,b.state,b.category,b.units,b.energy,b.duty,b.total].map((x) => `"${String(x ?? '').replaceAll('"','""')}"`).join(','))].join('\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'powercalc-history.csv'; a.click(); URL.revokeObjectURL(url); });
-$('clearHistory').addEventListener('click', () => { if (!confirm('Clear locally saved calculations on this browser? Cloud-saved calculations are not deleted.')) return; saveLocal([]); if (!state.user) loadHistory(); });
+$('exportData').addEventListener('click', () => { const items = localHistory(); const csv = ['Date,State,Category,Units,Energy,Duty,Total', ...items.map((b) => [b.createdAt,b.state,b.category,b.units,b.energy,b.duty,b.total].map((x) => `"${String(x ?? '').replaceAll('"','""')}"`).join(','))].join('\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = 'powercalc-history.csv'; a.click(); URL.revokeObjectURL(url); });
+$('clearHistory').addEventListener('click', () => { if (!confirm('Clear locally saved calculations on this browser? Cloud-saved calculations are not deleted.')) return; saveLocal([]); loadHistory(); });
 $('themeToggle').addEventListener('click', () => { document.body.classList.toggle('dark'); localStorage.setItem('tnebDarkMode', document.body.classList.contains('dark') ? '1' : '0'); });
 $('authButton').addEventListener('click', async () => { if (state.user) { await state.supabase.auth.signOut(); return; } if (!state.supabase) { $('authError').textContent = 'Add your Supabase project URL and anon key to config.js first.'; } $('authDialog').showModal(); });
 $('authMode').addEventListener('click', () => { state.signup = !state.signup; $('authTitle').textContent = state.signup ? 'Create account' : 'Sign in'; $('authSubmit').textContent = state.signup ? 'Sign up' : 'Sign in'; $('authMode').textContent = state.signup ? 'Already have an account? Sign in' : 'Need an account? Sign up'; $('authError').textContent = ''; });

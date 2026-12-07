@@ -1,5 +1,4 @@
-// Firebase web configuration is public by design. Configure Firebase Authentication and
-// Firestore security rules; never place an Admin SDK service-account key in this file.
+// Firebase web configuration is public by design. Never add an Admin SDK key here.
 window.POWERCALC_CONFIG = {
   firebase: {
     apiKey: 'AIzaSyA3CGA41Z3Pq2B3jUun2feH5ZYp2tamQvs',

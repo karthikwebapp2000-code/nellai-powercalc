@@ -1,24 +1,29 @@
 # Nellai PowerCalc
 
-Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase email/password authentication and Cloud Firestore, and Cloudflare Workers AI advice.
+Static India-wide electricity **estimator** with Tamil Nadu illustrative slabs, user-entered rates for other states/UTs, browser history, optional Firebase Email/Password Authentication, and Cloudflare Workers AI advice.
 
 ## Run locally
 
-Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. The calculator and guest history work without Firebase. The Firebase web configuration in `config.js` enables authentication and cloud synchronization.
+Serve the repository directory (for example `python3 -m http.server 8080`) and open `http://localhost:8080`. Calculator and local history/collections work in the browser. `config.js` contains the public Firebase web-app configuration used only for Email/Password authentication.
 
-## Firebase setup
+## Authentication and saved data
 
-1. In the existing Firebase project, enable **Authentication → Email/Password** and create/enable **Cloud Firestore**.
-2. Verify `config.js` contains the public Web App configuration for that project. Do not place service-account credentials in this repository.
-3. Deploy the repository's rules and indexes from the repository root using the Firebase CLI: `firebase deploy --only firestore:rules,firestore:indexes`.
-4. Add local and production hostnames under **Authentication → Settings → Authorized domains**.
-5. User records are stored at `users/{uid}/history/{recordId}` and `users/{uid}/collections/{collectionId}`. Rules restrict access to the authenticated UID. Existing top-level `calculations` are retained and read for migration; do not delete them until migration is verified.
+Firebase is used only for Email/Password Authentication. The app does not initialize or call Cloud Firestore. History and saved collections are stored in browser `localStorage` and are device/browser-specific; they do not sync across devices and can be lost when browser data is cleared.
 
-The app uses Firebase modular browser SDK 10.12.2 imported from Google's CDN, while retaining a narrow compatibility adapter for the existing vanilla JavaScript app. Guest calculation history is in `nellaiPowerCalcHistory`; guest collection metadata uses `nellaiPowerCalcCollections`. A guest migration is retried on sign-in and local guest keys are removed only after the user documents are persisted and verified. Existing account records with matching IDs are retained rather than replaced.
+Storage keys:
+
+- Guest history: `eb_guest_history`
+- Guest collections: `eb_guest_collections`
+- Signed-in history: `eb_user_{uid}_history`
+- Signed-in collections: `eb_user_{uid}_collections`
+
+Each Firebase UID gets separate local keys. Signing out displays guest data; signing into another account selects that account's namespace. No private collection/history data is sent to Firebase. Older guest history and collection keys are imported locally into guest storage.
+
+Firebase web configuration is public by design. Never place service-account credentials or Firebase Admin keys in frontend files.
 
 ## Cloudflare deployment
 
-This repository currently contains a Cloudflare Worker deployment (`wrangler.toml` and `worker.js`), not a checked-in Cloudflare Pages build configuration. To preserve the Worker deployment, use `npx wrangler deploy` after authenticating Wrangler and enabling the Workers AI binding as needed. The site is static and has no build step. If using Cloudflare Pages instead, configure the Pages project to deploy the repository root with no build command; confirm the production project settings and routes in Cloudflare before switching targets. Set Firebase Auth authorized domains for the deployed hostname.
+This repository includes a Cloudflare Worker deployment (`wrangler.toml` and `worker.js`), not a checked-in Cloudflare Pages build configuration. The site has no build step. Deploy the existing Worker with `npx wrangler deploy` after authenticating Wrangler and configuring Workers AI if needed. If deploying through Cloudflare Pages, configure the project to publish the repository root with no build command and verify the Pages project settings separately.
 
 ## India-wide tariff approach and limitations
 
