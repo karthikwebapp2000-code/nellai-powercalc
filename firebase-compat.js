@@ -244,7 +244,7 @@
       },
       async signOut() { try { await authService.signOut(); return { error: null }; } catch (error) { return { error: { message: authErrorText(error) } }; } },
       async signUp({ email, password }) { try { const result = await authService.signUp(email, password); return { data: { user: asUser(result.user), session: asSession(result.user) }, error: null }; } catch (error) { return { data: null, error: { message: authErrorText(error) } }; } },
-      async signInWithPassword({ email, password }) { try { const result = await authService.signIn(email, password); return { data: { user: asUser(result.user), session: asSession(result.user) }, error: null }; } catch (error) { return { data: null, error: { message: authErrorText(error) } }; }
+      async signInWithPassword({ email, password }) { try { const result = await authService.signIn(email, password); return { data: { user: asUser(result.user), session: asSession(result.user) }, error: null }; } catch (error) { return { data: null, error: { message: authErrorText(error) } }; } }
     };
     return {
       auth: authApi,
