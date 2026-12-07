@@ -218,31 +218,41 @@
   async function cloudList(type, uid = activeUid()) {
     if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
     const ref = firestoreSdk.collection(firestoreDb, 'users', uid, type);
-    const snapshot = await firestoreSdk.getDocs(firestoreSdk.query(ref, firestoreSdk.orderBy('updatedAt', 'desc')));
-    return snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
+    // Sort client-side so older documents without updatedAt are still visible.
+    const snapshot = await firestoreSdk.getDocs(ref);
+    return snapshot.docs
+      .map((entry) => ({ id: entry.id, ...entry.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   }
   async function cloudWrite(type, id, value, uid = activeUid()) {
     if (!uid || !firestoreSdk || !firestoreDb) throw new Error('Sign in to use cloud storage.');
-    await firestoreSdk.setDoc(firestoreSdk.doc(firestoreDb, 'users', uid, type, String(id)), {
-      ...clone(value), id: String(id), updatedAt: new Date().toISOString()
+    const documentId = String(id || randomId());
+    const ref = firestoreSdk.doc(firestoreDb, 'users', uid, type, documentId);
+    await firestoreSdk.setDoc(ref, {
+      ...clone(value), id: documentId, updatedAt: new Date().toISOString()
     }, { merge: true });
+    // Confirm the server accepted the write before reporting success to the UI.
+    const saved = await firestoreSdk.getDoc(ref);
+    if (!saved.exists()) throw new Error('Firestore write could not be verified. Please try again.');
+  }
+  async function migrateStoredArray(key, type, uid) {
+    const original = readArray(key);
+    const normalized = original.map((item) => ({ ...item, id: String(item.id || randomId()) }));
+    // Persist generated IDs locally so retries are idempotent and never duplicate records.
+    if (normalized.some((item, index) => item.id !== original[index]?.id)) writeArray(key, normalized);
+    for (const item of normalized) {
+      await cloudWrite(type, item.id, item, uid);
+      const saved = await firestoreSdk.getDoc(firestoreSdk.doc(firestoreDb, 'users', uid, type, item.id));
+      if (!saved.exists()) throw new Error(`A saved ${type} record could not be verified in Firestore.`);
+    }
   }
   async function migrateGuestData(uid) {
     if (!uid || !firestoreSdk || !firestoreDb) return;
-    // Keep the original guest data in localStorage. Only report migration success
-    // after every document has been written and read back from Firestore.
-    const history = readArray(GUEST_HISTORY);
-    const collections = readArray(GUEST_COLLECTIONS);
-    for (const item of history) await cloudWrite('calculations', item.id || randomId(), item, uid);
-    for (const item of collections) await cloudWrite('collections', item.id || randomId(), item, uid);
-    for (const item of history) {
-      const snap = await firestoreSdk.getDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'calculations', String(item.id)));
-      if (!snap.exists()) throw new Error('Guest calculation migration could not be verified.');
-    }
-    for (const item of collections) {
-      const snap = await firestoreSdk.getDoc(firestoreSdk.doc(firestoreDb, 'users', uid, 'collections', String(item.id)));
-      if (!snap.exists()) throw new Error('Guest collection migration could not be verified.');
-    }
+    // Preserve browser records and copy both guest and older account-scoped records.
+    await migrateStoredArray(GUEST_HISTORY, 'calculations', uid);
+    await migrateStoredArray(GUEST_COLLECTIONS, 'collections', uid);
+    await migrateStoredArray(keyFor(uid, 'history'), 'calculations', uid);
+    await migrateStoredArray(keyFor(uid, 'collections'), 'collections', uid);
   }
   const cloudHistoryService = {
     async list() { return cloudList('calculations'); },
@@ -264,7 +274,7 @@
       const name = String(value?.name || '').trim();
       if (!name) throw new Error('Enter a collection name.');
       const id = String(value.id || randomId());
-      const item = { id, name: name.slice(0, 100), recordIds: [...new Set((value.recordIds || []).map(String))], createdAt: new Date().toISOString() };
+      const item = { id, name: name.slice(0, 100), recordIds: [...new Set((Array.isArray(value.recordIds) ? value.recordIds : []).map(String))], createdAt: value.createdAt || new Date().toISOString() };
       await cloudWrite('collections', id, item);
       return item;
     },
@@ -355,7 +365,7 @@
     root.className = 'card';
     root.id = 'savedCollections';
     root.innerHTML = `
-      <div class="card-header"><h2>Saved collections</h2><span class="chip">This device</span></div>
+      <div class="card-header"><h2>Saved collections</h2><span class="chip" id="collectionStorageMode">This device</span></div>
       <p class="field-note" id="collectionStatus" role="status" aria-live="polite"></p>
       <form id="collectionForm"><label for="collectionName">Collection name</label>
         <input id="collectionName" maxlength="100" required placeholder="For example, Monthly bills" />
@@ -381,7 +391,8 @@
       try {
         await updateRecordOptions(uid);
         const items = uid ? await cloudCollectionService.list() : collectionServiceFor(null).list();
-        status.textContent = uid ? 'Synced with your private Firebase Cloud Firestore account.' : 'Saved on this device in guest browser storage. Sign in to sync.';
+        root.querySelector('#collectionStorageMode').textContent = uid ? 'Cloud account' : 'This device';
+        status.textContent = uid ? 'Connected to Firestore. Collections are loaded from your private account.' : 'Saved on this device in guest browser storage. Sign in to sync.';
         if (!items.length) { collectionList.innerHTML = '<p class="empty-state">No saved collections yet.</p>'; return; }
         const bills = uid ? await cloudHistoryService.list() : historyServiceFor(null).list();
         collectionList.innerHTML = items.map((item) => `
