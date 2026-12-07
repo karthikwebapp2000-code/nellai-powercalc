@@ -135,7 +135,7 @@ async function initAuth() {
 }
 $('stateSelect').addEventListener('change', updateRateFields);
 $('category').addEventListener('change', updateRateFields);
-$('calculate').addEventListener('click', calculate);
+$('calculate').addEventListener('click', async () => { if (calculate()) await saveBill(); });
 $('saveBill').addEventListener('click', saveBill);
 $('download').addEventListener('click', downloadEstimate);
 $('getAdvice').addEventListener('click', askAI);
